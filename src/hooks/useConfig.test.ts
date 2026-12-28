@@ -8,10 +8,11 @@ const { getConfigMock, saveConfigMock } = vi.hoisted(() => ({
 }));
 vi.mock("../lib/storage", () => ({
   DEFAULT_CONFIG: {
+    mode: "local",
     baseUrl: "",
     apiKey: "",
     model: "",
-    freeModels: false,
+    openRouterKey: "",
     language: "en",
     pauseSeconds: 5,
   },
@@ -19,13 +20,7 @@ vi.mock("../lib/storage", () => ({
   saveConfig: (...args: unknown[]) => saveConfigMock(...args),
 }));
 
-const logger = {
-  info: vi.fn(),
-  req: vi.fn(),
-  success: vi.fn(),
-  warn: vi.fn(),
-  error: vi.fn(),
-};
+const logger = { info: vi.fn(), req: vi.fn(), success: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
 describe("useConfig", () => {
   beforeEach(() => {
@@ -33,76 +28,35 @@ describe("useConfig", () => {
     saveConfigMock.mockResolvedValue(undefined);
   });
 
-  it("reports an invalid config without persisting", async () => {
+  it("defaults to local and saves without credentials", async () => {
     const { result } = renderHook(() => useConfig(logger));
     await act(async () => {
       await result.current.save();
     });
-
-    expect(result.current.status).toEqual({
-      text: "API base URL is required.",
-      ok: false,
-    });
-    expect(logger.error).toHaveBeenCalledWith(
-      expect.stringContaining("Config invalid"),
-    );
-    expect(saveConfigMock).not.toHaveBeenCalled();
+    expect(saveConfigMock).toHaveBeenCalledWith(expect.objectContaining({ mode: "local" }));
   });
 
-  it("saves a valid config and reports success", async () => {
+  it("does not switch the mode in use until a valid save", async () => {
     const { result } = renderHook(() => useConfig(logger));
-    act(() => {
-      result.current.setBaseUrl(" http://x ");
-      result.current.setApiKey("k");
-      result.current.setModel("m");
-      result.current.setFreeModels(true);
-      result.current.setLanguage("fr");
-    });
+    act(() => result.current.update({ mode: "free" }));
     await act(async () => {
       await result.current.save();
     });
+    expect(result.current.status?.text).toMatch(/OpenRouter API key/);
+    expect(result.current.saved.mode).toBe("local");
 
-    expect(saveConfigMock).toHaveBeenCalledWith({
-      baseUrl: "http://x",
-      apiKey: "k",
-      model: "m",
-      freeModels: true,
-      language: "fr",
-      pauseSeconds: 5,
-    });
-    await waitFor(() => expect(result.current.status?.ok).toBe(true));
-    expect(logger.success).toHaveBeenCalled();
-  });
-
-  it("requires a model unless free models is enabled", async () => {
-    const { result } = renderHook(() => useConfig(logger));
-    act(() => {
-      result.current.setBaseUrl("http://x");
-      result.current.setApiKey("k");
-      result.current.setFreeModels(false);
-    });
+    act(() => result.current.update({ openRouterKey: " k " }));
     await act(async () => {
       await result.current.save();
     });
-    expect(result.current.status?.text).toMatch(/Model is required/);
+    expect(result.current.saved).toMatchObject({ mode: "free", openRouterKey: "k" });
   });
 
-  it("loads persisted config into state", async () => {
-    getConfigMock.mockResolvedValue({
-      baseUrl: "b",
-      apiKey: "k",
-      model: "m",
-      freeModels: true,
-      language: "ja",
-      pauseSeconds: 4,
-    });
+  it("loads persisted config", async () => {
+    getConfigMock.mockResolvedValue({ mode: "custom", model: "m" });
     const { result } = renderHook(() => useConfig(logger));
     act(() => result.current.load());
-
-    await waitFor(() => expect(result.current.baseUrl).toBe("b"));
-    expect(result.current.freeModels).toBe(true);
-    expect(result.current.model).toBe("m");
-    expect(result.current.language).toBe("ja");
-    expect(result.current.pauseSeconds).toBe(4);
+    await waitFor(() => expect(result.current.saved.mode).toBe("custom"));
+    expect(result.current.config.model).toBe("m");
   });
 });

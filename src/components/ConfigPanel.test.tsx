@@ -1,58 +1,46 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ConfigPanel } from "./ConfigPanel";
+import { DEFAULT_CONFIG, type ExcaVoiceConfig } from "../lib/storage";
 
-function renderPanel() {
-  const props = {
-    baseUrl: "http://x",
-    setBaseUrl: vi.fn(),
-    apiKey: "k",
-    setApiKey: vi.fn(),
-    model: "m",
-    setModel: vi.fn(),
-    freeModels: false,
-    setFreeModels: vi.fn(),
-    language: "en",
-    setLanguage: vi.fn(),
-    pauseSeconds: 5,
-    setPauseSeconds: vi.fn(),
-    status: null,
-    onSave: vi.fn(),
-  };
+const update = vi.fn();
 
-  render(<ConfigPanel {...props} />);
-  return props;
+function renderPanel(changes: Partial<ExcaVoiceConfig> = {}) {
+  render(
+    <ConfigPanel
+      config={{ ...DEFAULT_CONFIG, ...changes }}
+      update={update}
+      status={null}
+      onSave={vi.fn()}
+    />,
+  );
 }
 
 describe("ConfigPanel", () => {
-  it("renders all configurable fields", () => {
+  beforeEach(() => update.mockClear());
+
+  it("asks for no credentials in local mode", () => {
     renderPanel();
-
-    expect(screen.getByLabelText("API base URL")).toHaveValue("http://x");
-    expect(screen.getByLabelText("API key")).toHaveValue("k");
-    expect(screen.getByLabelText("Model")).toHaveValue("m");
-    expect(screen.getByLabelText("Pause before submitting (seconds)")).toHaveValue(5);
-    expect(screen.getByRole("combobox")).toHaveTextContent("English");
+    expect(screen.queryByLabelText("API key")).toBeNull();
+    expect(screen.queryByLabelText("OpenRouter API key")).toBeNull();
   });
 
-  it("forwards changes for the free-model and pause settings", () => {
-    const props = renderPanel();
-
-    fireEvent.click(screen.getByLabelText("Use OpenRouter free models"));
-    fireEvent.change(screen.getByLabelText("Pause before submitting (seconds)"), {
-      target: { value: "7" },
-    });
-
-    expect(props.setFreeModels).toHaveBeenCalledWith(true);
-    expect(props.setPauseSeconds).toHaveBeenCalledWith(7);
+  it("asks only for a key in free mode", () => {
+    renderPanel({ mode: "free" });
+    expect(screen.getByLabelText("OpenRouter API key")).toBeTruthy();
+    expect(screen.queryByLabelText("API base URL")).toBeNull();
   });
 
-  it("forwards language changes", () => {
-    const props = renderPanel();
+  it("shows all API fields in custom mode", () => {
+    renderPanel({ mode: "custom" });
+    expect(screen.getByLabelText("API base URL")).toBeTruthy();
+    expect(screen.getByLabelText("API key")).toBeTruthy();
+    expect(screen.getByLabelText("Model")).toBeTruthy();
+  });
 
-    fireEvent.mouseDown(screen.getByRole("combobox"));
-    fireEvent.click(screen.getByRole("option", { name: "French (Français)" }));
-
-    expect(props.setLanguage).toHaveBeenCalledWith("fr");
+  it("switches mode", () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+    expect(update).toHaveBeenCalledWith({ mode: "custom" });
   });
 });

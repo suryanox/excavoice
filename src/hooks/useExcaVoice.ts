@@ -1,57 +1,57 @@
-import { useCallback, useMemo, useRef, useState } from "react";
-import { getConfig } from "../lib/storage";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildMessages, complete } from "../lib/llm";
 import { startTranscription } from "../lib/speech";
 import { sendToExcalidraw } from "../lib/excalidraw";
-import { FixedModelProvider, FreeModelProvider } from "../lib/modelProviders";
+import { FixedModelProvider, FreeModelProvider, OPENROUTER_URL } from "../lib/modelProviders";
+import { completeLocal, LOCAL_MODEL, prepareLocalModel } from "../lib/localModel";
 import { DiagramService } from "../services/DiagramService";
-import { useConfig } from "./useConfig";
+import { useConfig, validate } from "./useConfig";
 import { useLogger } from "./useLogger";
 
 export function useExcaVoice() {
   const logger = useLogger();
-  const config = useConfig(logger);
+  const { config, saved, update, status, load, save } = useConfig(logger);
   const [live, setLive] = useState("");
   const [listening, setListening] = useState(false);
-
   const stopRef = useRef<(() => void) | null>(null);
 
-  const service = useMemo(
-    () =>
-      new DiagramService(
-        config.freeModels
-          ? new FreeModelProvider(config.baseUrl, config.apiKey)
-          : new FixedModelProvider(config.model),
-        (model, messages) =>
-          complete(
-            { baseUrl: config.baseUrl, apiKey: config.apiKey, model },
-            messages,
-          ),
+  useEffect(() => load(), [load]);
+
+  const service = useMemo(() => {
+    if (saved.mode === "local") {
+      return new DiagramService(
+        new FixedModelProvider(LOCAL_MODEL),
+        (_model, messages) => completeLocal(messages, saved.language),
         logger,
-      ),
-    [config.baseUrl, config.apiKey, config.model, config.freeModels, logger],
-  );
+      );
+    }
+    const free = saved.mode === "free";
+    const baseUrl = free ? OPENROUTER_URL : saved.baseUrl;
+    const apiKey = free ? saved.openRouterKey : saved.apiKey;
+    return new DiagramService(
+      free ? new FreeModelProvider(baseUrl, apiKey) : new FixedModelProvider(saved.model),
+      (model, messages) => complete({ baseUrl, apiKey, model }, messages),
+      logger,
+    );
+  }, [saved, logger]);
 
   const handleTranscript = useCallback(
     async (text: string, onSuccess?: () => void) => {
-      const cfg = await getConfig();
-      if (!cfg?.baseUrl || !cfg?.apiKey) {
-        logger.error(
-          "Missing API configuration. Open the config (gear) and save your settings.",
-        );
+      const err = validate(saved);
+      if (err) {
+        logger.error(`${err} Open the config (gear) and save your settings.`);
         return;
       }
 
-      const messages = buildMessages(text);
       try {
-        const mermaid = await service.generate(messages);
+        const mermaid = await service.generate(buildMessages(text));
         await sendToExcalidraw(mermaid);
         onSuccess?.();
-      } catch (err) {
-        logger.error("Failed to generate or insert diagram: " + String(err));
+      } catch (e) {
+        logger.error("Failed to generate or insert diagram: " + String(e));
       }
     },
-    [logger, service],
+    [logger, service, saved],
   );
 
   const startListening = useCallback(
@@ -72,13 +72,13 @@ export function useExcaVoice() {
             logger.error("Speech error: " + e);
           },
         },
-        config.language,
-        config.pauseSeconds,
+        saved.language,
+        saved.pauseSeconds,
       );
       setListening(true);
       logger.info("Waiting for microphone permission…");
     },
-    [logger, handleTranscript, config.language, config.pauseSeconds],
+    [logger, handleTranscript, saved.language, saved.pauseSeconds],
   );
 
   const onMic = useCallback(
@@ -94,13 +94,21 @@ export function useExcaVoice() {
     [listening, startListening],
   );
 
+  const onSave = useCallback(() => {
+    if (config.mode === "local") void prepareLocalModel(config.language, logger);
+    return save();
+  }, [config, logger, save]);
+
   return {
-    ...config,
+    config,
+    update,
+    status,
+    mode: saved.mode,
     logs: logger.logs,
     live,
     listening,
-    showConfig: config.load,
-    onSave: config.save,
+    showConfig: load,
+    onSave,
     onMic,
   };
 }

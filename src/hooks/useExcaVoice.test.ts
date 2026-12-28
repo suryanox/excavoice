@@ -6,10 +6,11 @@ const { getConfigMock, saveConfigMock } = vi.hoisted(() => ({
 }));
 vi.mock("../lib/storage", () => ({
   DEFAULT_CONFIG: {
+    mode: "local",
     baseUrl: "",
     apiKey: "",
     model: "",
-    freeModels: false,
+    openRouterKey: "",
     language: "en",
     pauseSeconds: 5,
   },
@@ -38,10 +39,11 @@ import { renderHook, act, waitFor } from "@testing-library/react";
 import { useExcaVoice } from "./useExcaVoice";
 
 const CONFIG = {
+  mode: "custom",
   baseUrl: "http://x",
   apiKey: "k",
   model: "m",
-  freeModels: false,
+  openRouterKey: "",
   language: "en",
   pauseSeconds: 5,
 };
@@ -49,6 +51,7 @@ const CONFIG = {
 describe("useExcaVoice", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    getConfigMock.mockResolvedValue(null);
     sendToExcalidrawMock.mockResolvedValue(undefined);
     completeImpl.mockResolvedValue({ choices: [{ message: { content: "graph TD" } }] });
   });
@@ -64,7 +67,7 @@ describe("useExcaVoice", () => {
     const { result } = renderHook(() => useExcaVoice());
 
     act(() => result.current.showConfig());
-    await waitFor(() => expect(result.current.model).toBe("m"));
+    await waitFor(() => expect(result.current.config.model).toBe("m"));
 
     act(() => result.current.onMic(() => {}));
     expect(result.current.listening).toBe(true);
@@ -86,7 +89,7 @@ describe("useExcaVoice", () => {
     const { result } = renderHook(() => useExcaVoice());
 
     act(() => result.current.showConfig());
-    await waitFor(() => expect(result.current.model).toBe("m"));
+    await waitFor(() => expect(result.current.config.model).toBe("m"));
     act(() => result.current.onMic(() => {}, onSuccess));
     act(() => handlers.onFinal?.("draw a flowchart"));
 

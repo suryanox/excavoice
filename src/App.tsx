@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Box } from "@mui/material";
 import { useExcaVoice } from "./hooks/useExcaVoice";
 import { Chip } from "./components/Chip";
-import { ConfigPanel } from "./components/ConfigPanel";
+import { ConfigPanel, MODES } from "./components/ConfigPanel";
 import { LogsPanel } from "./components/LogsPanel";
 import { Panel } from "./components/Panel";
 
@@ -46,18 +46,8 @@ export function App() {
         >
           {view === "config" ? (
             <ConfigPanel
-              baseUrl={xv.baseUrl}
-              setBaseUrl={xv.setBaseUrl}
-              apiKey={xv.apiKey}
-              setApiKey={xv.setApiKey}
-              model={xv.model}
-              setModel={xv.setModel}
-              freeModels={xv.freeModels}
-              setFreeModels={xv.setFreeModels}
-              language={xv.language}
-              setLanguage={xv.setLanguage}
-              pauseSeconds={xv.pauseSeconds}
-              setPauseSeconds={xv.setPauseSeconds}
+              config={xv.config}
+              update={xv.update}
               status={xv.status}
               onSave={saveConfig}
             />
@@ -69,6 +59,7 @@ export function App() {
 
       <Chip
         listening={xv.listening}
+        mode={MODES[xv.mode].label}
         view={view}
         onMic={() => xv.onMic(openLogs, () => setView("none"))}
         onToggleConfig={toggleConfig}

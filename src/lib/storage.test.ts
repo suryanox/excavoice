@@ -22,10 +22,11 @@ describe("storage", () => {
     });
 
     await expect(getConfig()).resolves.toEqual({
+      mode: "custom",
       baseUrl: "http://x",
       apiKey: "k",
       model: "",
-      freeModels: false,
+      openRouterKey: "",
       language: "en",
       pauseSeconds: 5,
     });
@@ -39,10 +40,11 @@ describe("storage", () => {
 
   it("saves the complete configuration under the extension key", async () => {
     const config: ExcaVoiceConfig = {
+      mode: "custom",
       baseUrl: "http://x",
       apiKey: "k",
       model: "m",
-      freeModels: true,
+      openRouterKey: "",
       language: "de",
       pauseSeconds: 5,
     };

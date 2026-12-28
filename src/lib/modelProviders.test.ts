@@ -23,10 +23,10 @@ describe("FreeModelProvider", () => {
   beforeEach(() => fetchImpl.mockReset());
 
   it("fetches and caches the model list", async () => {
-    fetchImpl.mockResolvedValue({ data: [{ id: "a" }, { id: "b" }] });
+    fetchImpl.mockResolvedValue({ data: [{ id: "a:free" }, { id: "b:free" }, { id: "paid" }] });
     const provider = new FreeModelProvider("http://x", "k");
-    expect(await provider.list()).toEqual(["a", "b"]);
-    expect(await provider.list()).toEqual(["a", "b"]);
+    expect(await provider.list()).toEqual(["a:free", "b:free"]);
+    expect(await provider.list()).toEqual(["a:free", "b:free"]);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
